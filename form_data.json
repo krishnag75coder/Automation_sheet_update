@@ -22,7 +22,8 @@
   ],
   "locations": [
     "Noida",
-    "Gurugram"
+    "Gurugram",
+    "Scotchtab 1, Faridabad"
   ],
   "recorders": [
     "Anchal Bhagat",
@@ -88,7 +89,9 @@
     "Office Storage",
     "indoor play area",
     "Kids Study room",
-    "Archive Room"
+    "Archive Room",
+    "cleaning supply room",
+    "Office plants corner"
   ],
   "tasks": [
     "Arrange Items",
@@ -137,6 +140,9 @@
     "keep toys",
     "stack chairs",
     "tidy up study room",
-    "Keeping archive files on shelves"
+    "Keeping archive files on shelves",
+    "restock cleaning supplies",
+    "set up plants display",
+    "Preparing coffee"
   ]
 }

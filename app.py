@@ -163,6 +163,9 @@ def start_server():
     host = os.environ.get("HOST", "0.0.0.0")
     is_cloud = "PORT" in os.environ or os.environ.get("NO_BROWSER", "").lower() in ("1", "true")
 
+    # Automatically synchronize options from live Google Form in background on startup
+    threading.Thread(target=sync_live_options, daemon=True).start()
+
     if not is_cloud:
         def _open():
             time.sleep(1.2)

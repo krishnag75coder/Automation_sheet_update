@@ -42,7 +42,7 @@ CONFIG_FILE = _get_safe_config_path()
 DEFAULT_OPTIONS = {
     "shifts": ["Morning", "Evening"],
     "cameras": [f"Cam {i}" for i in range(1, 16)],
-    "locations": ["Noida", "Gurugram"],
+    "locations": ["Noida", "Gurugram", "Scotchtab 1, Faridabad"],
     "recorders": [
         "Anchal Bhagat", "Mayank Chauhan", "Ashish Kumar", "Prashant kumar",
         "Lokesh kumar", "Atul kumar", "Krishna Gupta", "Jatin Rathee",
@@ -61,7 +61,8 @@ DEFAULT_OPTIONS = {
         "Store Room", "Dish washing area", "Ingredient preparation area",
         "back of house", "Bakery", "self-serve drinks area", "Mailroom",
         "Staff lounge", "Loading bay", "Recycling area", "Paper shredding area",
-        "Office Storage", "indoor play area", "Kids Study room", "Archive Room"
+        "Office Storage", "indoor play area", "Kids Study room", "Archive Room",
+        "cleaning supply room", "Office plants corner"
     ],
     "tasks": [
         "Arrange Items", "set up meeting table", "Make bed", "set up training room",
@@ -77,7 +78,8 @@ DEFAULT_OPTIONS = {
         "insert documents into envelope", "set up tables with refreshments",
         "load empty water dispenser bottle onto trolley", "Segregate recyclables",
         "Shred paper and dispose bin", "Insert folders into drawers", "keep toys",
-        "stack chairs", "tidy up study room", "Keeping archive files on shelves"
+        "stack chairs", "tidy up study room", "Keeping archive files on shelves",
+        "restock cleaning supplies", "set up plants display", "Preparing coffee"
     ]
 }
 
@@ -90,7 +92,7 @@ def sync_live_options():
         
         match = re.search(r'FB_PUBLIC_LOAD_DATA_\s*=\s*(.*?);\s*</script>', html, re.DOTALL)
         if not match:
-            return DEFAULT_OPTIONS
+            return get_options()
         
         data = json.loads(match.group(1))
         questions = data[1][1]
@@ -117,8 +119,9 @@ def sync_live_options():
         try:
             with open(CONFIG_FILE, "w", encoding="utf-8") as f:
                 json.dump(options, f, indent=2, ensure_ascii=False)
-        except Exception:
-            pass
+        except Exception as err:
+            print(f"Notice: Could not write cache file: {err}")
+            
         return options
     except Exception as e:
         print(f"Warning: Failed to sync live options: {e}")

@@ -208,12 +208,12 @@
 
     .pill-group {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
       gap: 8px;
     }
 
     .pill-btn {
-      padding: 10px;
+      padding: 10px 12px;
       border: 1.5px solid var(--gray-300);
       background: var(--gray-50);
       border-radius: 8px;
@@ -223,6 +223,7 @@
       cursor: pointer;
       color: var(--gray-700);
       transition: all 0.15s;
+      word-break: break-word;
     }
 
     .pill-btn:hover {
@@ -581,7 +582,7 @@
         <span class="badge badge-count" id="session-counter">
           Session Submissions: 0
         </span>
-        <button class="btn-sync" onclick="syncFormOptions()" title="Re-fetch options from Google Form">
+        <button class="btn-sync" onclick="syncFormOptions()" title="Re-fetch all options dynamically from Google Form">
           🔄 Sync Form
         </button>
         <a href="{{ form_url }}" target="_blank" class="btn-sync" style="text-decoration: none;">
@@ -611,20 +612,22 @@
           <div class="form-group">
             <label class="form-label">Shift</label>
             <div class="pill-group" id="shift-group">
-              <button type="button" class="pill-btn active" data-val="Morning">☀️ Morning</button>
-              <button type="button" class="pill-btn" data-val="Evening">🌙 Evening</button>
+              {% for s in options.shifts %}
+              <button type="button" class="pill-btn {% if loop.first %}active{% endif %}" data-val="{{ s }}">{{ '☀️' if 'morn' in s.lower() else '🌙' }} {{ s }}</button>
+              {% endfor %}
             </div>
-            <input type="hidden" id="field-shift" value="Morning">
+            <input type="hidden" id="field-shift" value="{{ options.shifts[0] if options.shifts else 'Morning' }}">
           </div>
 
-          <!-- Location -->
+          <!-- Location (Dynamically Rendered from Google Form) -->
           <div class="form-group">
-            <label class="form-label">Location</label>
+            <label class="form-label">Location (<span id="location-count">{{ options.locations|length }}</span>)</label>
             <div class="pill-group" id="location-group">
-              <button type="button" class="pill-btn active-green" data-val="Noida">🏢 Noida</button>
-              <button type="button" class="pill-btn" data-val="Gurugram">🏢 Gurugram</button>
+              {% for loc in options.locations %}
+              <button type="button" class="pill-btn {% if loop.first %}active-green{% endif %}" data-val="{{ loc }}">🏢 {{ loc }}</button>
+              {% endfor %}
             </div>
-            <input type="hidden" id="field-location" value="Noida">
+            <input type="hidden" id="field-location" value="{{ options.locations[0] if options.locations else 'Noida' }}">
           </div>
 
           <!-- Camera -->
@@ -650,7 +653,7 @@
 
           <!-- Scene -->
           <div class="form-group">
-            <label class="form-label" for="field-scene">Scene ({{ options.scenes|length }} available)</label>
+            <label class="form-label" for="field-scene">Scene (<span id="scene-count">{{ options.scenes|length }}</span> available)</label>
             <input list="scene-options" id="field-scene" class="form-control" placeholder="Search scene (e.g. reception, pantry)..." required>
             <datalist id="scene-options">
               {% for sc in options.scenes %}
@@ -661,7 +664,7 @@
 
           <!-- Task -->
           <div class="form-group">
-            <label class="form-label" for="field-task">Task ({{ options.tasks|length }} available)</label>
+            <label class="form-label" for="field-task">Task (<span id="task-count">{{ options.tasks|length }}</span> available)</label>
             <input list="task-options" id="field-task" class="form-control" placeholder="Search task (e.g. Arrange Items, Restock)..." required>
             <datalist id="task-options">
               {% for tk in options.tasks %}
@@ -840,9 +843,8 @@
   <!-- Toast Notification -->
   <div id="toast">Entry recorded successfully!</div>
 
-  <!-- Audio Chime (Synthesized AudioContext) -->
+  <!-- Audio Chime & Client Logic -->
   <script>
-    // Audio feedback using Web Audio API
     function playSuccessChime() {
       try {
         const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -860,20 +862,17 @@
       } catch (e) {}
     }
 
-    // App State
     let sessionCount = 0;
 
-    // Toast Helper
     function showToast(message, type = 'success') {
       const toast = document.getElementById('toast');
       toast.textContent = message;
       toast.className = `show ${type}`;
       setTimeout(() => {
         toast.className = '';
-      }, 3000);
+      }, 3500);
     }
 
-    // Tab switcher
     function switchTab(tab) {
       document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
       document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
@@ -893,7 +892,6 @@
       }
     }
 
-    // Lock fixed fields
     function toggleLock(locked) {
       const inputs = [
         'field-date', 'field-camera', 'field-recorder', 'field-scene', 'field-task'
@@ -910,7 +908,6 @@
       localStorage.setItem('form_locked', locked ? '1' : '0');
     }
 
-    // Normalizes typed input into 00:00:00 format
     function normalizeInput(val) {
       if (!val) return '00:00:00';
       val = val.trim();
@@ -958,7 +955,6 @@
       input.focus();
     }
 
-    // Get all fixed values
     function getFixedValues() {
       return {
         date: document.getElementById('field-date').value,
@@ -971,7 +967,6 @@
       };
     }
 
-    // Save and load state from localStorage
     function saveFixedState() {
       const state = getFixedValues();
       localStorage.setItem('fixed_form_state', JSON.stringify(state));
@@ -979,13 +974,14 @@
 
     function loadFixedState() {
       const today = new Date().toISOString().split('T')[0];
-      document.getElementById('field-date').value = today;
+      const dateEl = document.getElementById('field-date');
+      if (dateEl && !dateEl.value) dateEl.value = today;
 
       const saved = localStorage.getItem('fixed_form_state');
       if (saved) {
         try {
           const state = JSON.parse(saved);
-          if (state.date) document.getElementById('field-date').value = state.date;
+          if (state.date && dateEl) dateEl.value = state.date;
           if (state.camera) document.getElementById('field-camera').value = state.camera;
           if (state.recorder) document.getElementById('field-recorder').value = state.recorder;
           if (state.scene) document.getElementById('field-scene').value = state.scene;
@@ -1000,20 +996,158 @@
 
           if (state.location) {
             document.getElementById('field-location').value = state.location;
+            let matched = false;
             document.querySelectorAll('#location-group button').forEach(b => {
-              b.classList.toggle('active-green', b.dataset.val === state.location);
+              const isMatch = b.dataset.val === state.location;
+              b.classList.toggle('active-green', isMatch);
+              if (isMatch) matched = true;
             });
+            // If saved location not found, select first
+            if (!matched) {
+              const firstBtn = document.querySelector('#location-group button');
+              if (firstBtn) {
+                firstBtn.classList.add('active-green');
+                document.getElementById('field-location').value = firstBtn.dataset.val;
+              }
+            }
           }
         } catch (e) {}
       }
 
       if (localStorage.getItem('form_locked') === '1') {
-        document.getElementById('lock-toggle').checked = true;
+        const lockEl = document.getElementById('lock-toggle');
+        if (lockEl) lockEl.checked = true;
         toggleLock(true);
       }
     }
 
-    // Single Entry Submit Handler
+    function bindPillEvents() {
+      // Shift Pills
+      document.querySelectorAll('#shift-group button').forEach(btn => {
+        btn.onclick = () => {
+          document.querySelectorAll('#shift-group button').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          document.getElementById('field-shift').value = btn.dataset.val;
+          saveFixedState();
+        };
+      });
+
+      // Location Pills
+      document.querySelectorAll('#location-group button').forEach(btn => {
+        btn.onclick = () => {
+          document.querySelectorAll('#location-group button').forEach(b => b.classList.remove('active-green'));
+          btn.classList.add('active-green');
+          document.getElementById('field-location').value = btn.dataset.val;
+          saveFixedState();
+        };
+      });
+    }
+
+    // Dynamically updates DOM elements with newly synced options without needing page refresh
+    function updateDOMOptions(opts) {
+      if (!opts) return;
+
+      // 1. Update Location Pills
+      if (opts.locations && opts.locations.length > 0) {
+        const locGroup = document.getElementById('location-group');
+        const curLoc = document.getElementById('field-location').value;
+        const locCount = document.getElementById('location-count');
+        if (locCount) locCount.textContent = opts.locations.length;
+
+        locGroup.innerHTML = '';
+        opts.locations.forEach((loc, idx) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'pill-btn';
+          btn.dataset.val = loc;
+          btn.textContent = `🏢 ${loc}`;
+          if (loc === curLoc || (!curLoc && idx === 0)) {
+            btn.classList.add('active-green');
+            document.getElementById('field-location').value = loc;
+          }
+          locGroup.appendChild(btn);
+        });
+      }
+
+      // 2. Update Shift Pills
+      if (opts.shifts && opts.shifts.length > 0) {
+        const shiftGroup = document.getElementById('shift-group');
+        const curShift = document.getElementById('field-shift').value;
+        shiftGroup.innerHTML = '';
+        opts.shifts.forEach((s, idx) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'pill-btn';
+          btn.dataset.val = s;
+          btn.textContent = `${s.toLowerCase().includes('morn') ? '☀️' : '🌙'} ${s}`;
+          if (s === curShift || (!curShift && idx === 0)) {
+            btn.classList.add('active');
+            document.getElementById('field-shift').value = s;
+          }
+          shiftGroup.appendChild(btn);
+        });
+      }
+
+      // 3. Update Cameras
+      if (opts.cameras) {
+        const camSelect = document.getElementById('field-camera');
+        const curCam = camSelect.value;
+        camSelect.innerHTML = '';
+        opts.cameras.forEach(cam => {
+          const opt = document.createElement('option');
+          opt.value = cam;
+          opt.textContent = cam;
+          if (cam === curCam) opt.selected = true;
+          camSelect.appendChild(opt);
+        });
+      }
+
+      // 4. Update Recorders Datalist
+      if (opts.recorders) {
+        const dl = document.getElementById('recorder-options');
+        dl.innerHTML = '';
+        opts.recorders.forEach(rec => {
+          const opt = document.createElement('option');
+          opt.value = rec;
+          dl.appendChild(opt);
+        });
+      }
+
+      // 5. Update Scenes Datalist
+      if (opts.scenes) {
+        const dl = document.getElementById('scene-options');
+        dl.innerHTML = '';
+        opts.scenes.forEach(sc => {
+          const opt = document.createElement('option');
+          opt.value = sc;
+          dl.appendChild(opt);
+        });
+        const scCount = document.getElementById('scene-count');
+        if (scCount) scCount.textContent = opts.scenes.length;
+      }
+
+      // 6. Update Tasks Datalist
+      if (opts.tasks) {
+        const dl = document.getElementById('task-options');
+        dl.innerHTML = '';
+        opts.tasks.forEach(tk => {
+          const opt = document.createElement('option');
+          opt.value = tk;
+          dl.appendChild(opt);
+        });
+        const tkCount = document.getElementById('task-count');
+        if (tkCount) tkCount.textContent = opts.tasks.length;
+      }
+
+      // Re-bind pill click events
+      bindPillEvents();
+
+      // Maintain lock status if locked
+      if (document.getElementById('lock-toggle').checked) {
+        toggleLock(true);
+      }
+    }
+
     async function handleSingleSubmit(e) {
       if (e) e.preventDefault();
       
@@ -1050,13 +1184,9 @@
           sessionCount++;
           document.getElementById('session-counter').textContent = `Session Submissions: ${sessionCount}`;
 
-          // Add to log table
           addHistoryRow(result);
-
-          // Save current fixed selections
           saveFixedState();
 
-          // Reset duration field and keep focus
           const durInput = document.getElementById('input-duration');
           durInput.value = '';
           durInput.focus();
@@ -1072,7 +1202,6 @@
       }
     }
 
-    // Bulk Submit Handler
     function parseBulkDurations() {
       const text = document.getElementById('bulk-input').value;
       return text.split(/\r?\n/)
@@ -1152,7 +1281,6 @@
       updateBulkCount();
     }
 
-    // Start-End Calculator
     function calculateDurationAuto() {
       const s = document.getElementById('calc-start').value.trim();
       const e = document.getElementById('calc-end').value.trim();
@@ -1183,7 +1311,6 @@
       handleSingleSubmit();
     }
 
-    // Add row to live history table
     function addHistoryRow(item) {
       const tbody = document.getElementById('history-tbody');
       if (tbody.children.length === 1 && tbody.children[0].children.length === 1) {
@@ -1206,46 +1333,26 @@
       tbody.insertBefore(tr, tbody.firstChild);
     }
 
-    // Sync options dynamically from live form
     async function syncFormOptions() {
       showToast('Syncing options from Google Form...', 'success');
       try {
         const resp = await fetch('/api/sync', { method: 'POST' });
         const data = await resp.json();
-        if (data.status === 'success') {
-          showToast('Form options synchronized successfully!', 'success');
-          setTimeout(() => location.reload(), 800);
+        if (data.status === 'success' && data.options) {
+          updateDOMOptions(data.options);
+          showToast(`Form synced! Locations: ${data.options.locations.length}, Scenes: ${data.options.scenes.length}, Tasks: ${data.options.tasks.length}`, 'success');
+        } else {
+          showToast('Sync finished without new options', 'error');
         }
       } catch (e) {
         showToast('Failed to sync options: ' + e.message, 'error');
       }
     }
 
-    // Setup Event Listeners
     window.addEventListener('DOMContentLoaded', () => {
+      bindPillEvents();
       loadFixedState();
 
-      // Shift Pills
-      document.querySelectorAll('#shift-group button').forEach(btn => {
-        btn.addEventListener('click', () => {
-          document.querySelectorAll('#shift-group button').forEach(b => b.classList.remove('active'));
-          btn.classList.add('active');
-          document.getElementById('field-shift').value = btn.dataset.val;
-          saveFixedState();
-        });
-      });
-
-      // Location Pills
-      document.querySelectorAll('#location-group button').forEach(btn => {
-        btn.addEventListener('click', () => {
-          document.querySelectorAll('#location-group button').forEach(b => b.classList.remove('active-green'));
-          btn.classList.add('active-green');
-          document.getElementById('field-location').value = btn.dataset.val;
-          saveFixedState();
-        });
-      });
-
-      // Autosave on change for fixed fields
       ['field-date', 'field-camera', 'field-recorder', 'field-scene', 'field-task'].forEach(id => {
         const el = document.getElementById(id);
         if (el) {
@@ -1254,7 +1361,6 @@
         }
       });
 
-      // Load initial history
       fetch('/api/history')
         .then(r => r.json())
         .then(d => {
